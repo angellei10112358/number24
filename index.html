@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title data-i18n="title">24 点计算器</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: system-ui, -apple-system, sans-serif;
+  background: #f0f2f5;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+}
+.container {
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 2px 12px rgba(0,0,0,.08);
+  padding: 32px;
+  max-width: 520px;
+  width: 100%;
+  margin: 24px;
+}
+.lang-row { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+#lang-select {
+  font-size: 13px;
+  padding: 4px 8px;
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+  outline: none;
+}
+#lang-select:focus { border-color: #4f7cff; }
+h1 { font-size: 22px; font-weight: 600; margin-bottom: 8px; }
+.desc { color: #666; font-size: 14px; margin-bottom: 20px; }
+.input-label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 6px; color: #333; }
+.input-row { display: flex; gap: 8px; }
+#input {
+  flex: 1;
+  padding: 10px 14px;
+  font-size: 16px;
+  border: 1.5px solid #d9d9d9;
+  border-radius: 8px;
+  outline: none;
+  transition: border .2s;
+}
+#input:focus { border-color: #4f7cff; box-shadow: 0 0 0 3px rgba(79,124,255,.12); }
+#input.invalid { border-color: #ff4d4f; }
+#btn {
+  padding: 10px 20px;
+  font-size: 15px;
+  font-weight: 500;
+  background: #4f7cff;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background .2s;
+  white-space: nowrap;
+}
+#btn:hover { background: #3a66e0; }
+#btn:active { background: #2f54c7; }
+.modes {
+  display: flex;
+  gap: 16px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.mode-check {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 400;
+  font-size: 14px;
+  color: #333;
+  cursor: pointer;
+  user-select: none;
+}
+.mode-check input { width: 16px; height: 16px; cursor: pointer; }
+#error { color: #ff4d4f; font-size: 13px; margin-top: 6px; min-height: 20px; }
+#stats { font-size: 13px; color: #666; margin-top: 12px; min-height: 20px; }
+#results { margin-top: 16px; }
+.result-card {
+  background: #f6f8fa;
+  border: 1px solid #e8ecf0;
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-family: "Cascadia Code", "Fira Code", "JetBrains Mono", monospace;
+  font-size: 18px;
+  margin-bottom: 8px;
+}
+.result-card .eq { color: #1a1a1a; }
+.no-solution { color: #999; text-align: center; padding: 32px 0; font-size: 15px; }
+.loading { color: #999; text-align: center; padding: 32px 0; font-size: 15px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="lang-row">
+    <select id="lang-select"></select>
+  </div>
+  <h1 data-i18n="title">24 点计算器</h1>
+  <p class="desc" data-i18n="desc">输入 4 个数字，计算所有等于 24 的算式组合</p>
+  <label class="input-label" data-i18n="inputLabel" for="input">数字（空格或逗号分隔）</label>
+  <div class="input-row">
+    <input id="input" type="text" data-i18n-placeholder="inputPlaceholder" placeholder="例如: 1 2 3 4 或 5,6,7,8" autofocus>
+    <button id="btn" data-i18n="btn">计算</button>
+  </div>
+  <div class="modes">
+    <label class="mode-check"><input type="checkbox" id="mode-basic" checked> <span data-i18n="modeBasic">四则运算</span></label>
+    <label class="mode-check"><input type="checkbox" id="mode-power"> <span data-i18n="modePower">幂律 (^)</span></label>
+    <label class="mode-check"><input type="checkbox" id="mode-factorial"> <span data-i18n="modeFactorial">阶乘 (!)</span></label>
+  </div>
+  <div id="error"></div>
+  <div id="stats"></div>
+  <div id="results"></div>
+</div>
+<script>
+const LANG = {
+  'zh-CN': {
+    name: '\u7b80\u4f53\u4e2d\u6587',
+    title: '24 \u70b9\u8ba1\u7b97\u5668',
+    desc: '\u8f93\u5165 4 \u4e2a\u6570\u5b57\uff0c\u8ba1\u7b97\u6240\u6709\u7b49\u4e8e 24 \u7684\u7b97\u5f0f\u7ec4\u5408',
+    inputLabel: '\u6570\u5b57\uff08\u7a7a\u683c\u6216\u9017\u53f7\u5206\u9694\uff09',
+    inputPlaceholder: '\u4f8b\u5982: 1 2 3 4 \u6216 5,6,7,8',
+    btn: '\u8ba1\u7b97',
+    modeBasic: '\u56db\u5219\u8fd0\u7b97',
+    modePower: '\u5e42\u5f8b (^)',
+    modeFactorial: '\u9636\u4e58 (!)',
+    errCount: '\u8bf7\u8f93\u5165\u6070\u597d 4 \u4e2a\u6570\u5b57',
+    errRange: '\u6bcf\u4e2a\u6570\u5b57\u987b\u4e3a 1~13 \u7684\u6574\u6570',
+    errMode: '\u81f3\u5c11\u9009\u62e9\u4e00\u79cd\u8fd0\u7b97\u6a21\u5f0f',
+    loading: '\u8ba1\u7b97\u4e2d\u2026',
+    noSolution: '\u65e0\u89e3',
+    statsCount: '\u5171\u627e\u5230 {count} \u4e2a\u7b97\u5f0f',
+    statsNone: '{nums} \u2014 \u6ca1\u6709\u627e\u5230\u7b49\u4e8e 24 \u7684\u7b97\u5f0f',
+  },
+  'zh-TW': {
+    name: '\u7e41\u9ad4\u4e2d\u6587',
+    title: '24 \u9ede\u8a08\u7b97\u5668',
+    desc: '\u8f38\u5165 4 \u500b\u6578\u5b57\uff0c\u8a08\u7b97\u6240\u6709\u7b49\u65bc 24 \u7684\u7b97\u5f0f\u7d44\u5408',
+    inputLabel: '\u6578\u5b57\uff08\u7a7a\u683c\u6216\u9017\u865f\u5206\u9694\uff09',
+    inputPlaceholder: '\u4f8b\u5982: 1 2 3 4 \u6216 5,6,7,8',
+    btn: '\u8a08\u7b97',
+    modeBasic: '\u56db\u5247\u904b\u7b97',
+    modePower: '\u5118\u5f8b (^)',
+    modeFactorial: '\u968e\u4e58 (!)',
+    errCount: '\u8acb\u8f38\u5165\u6070\u597d 4 \u500b\u6578\u5b57',
+    errRange: '\u6bcf\u500b\u6578\u5b57\u9808\u70ba 1~13 \u7684\u6574\u6578',
+    errMode: '\u81f3\u5c11\u9078\u64c7\u4e00\u7a2e\u904b\u7b97\u6a21\u5f0f',
+    loading: '\u8a08\u7b97\u4e2d\u2026',
+    noSolution: '\u7121\u89e3',
+    statsCount: '\u5171\u627e\u5230 {count} \u500b\u7b97\u5f0f',
+    statsNone: '{nums} \u2014 \u6c92\u6709\u627e\u5230\u7b49\u65bc 24 \u7684\u7b97\u5f0f',
+  },
+  'en': {
+    name: 'English',
+    title: '24 Game Calculator',
+    desc: 'Enter 4 numbers and find all arithmetic expressions that equal 24',
+    inputLabel: 'Numbers (space or comma separated)',
+    inputPlaceholder: 'e.g. 1 2 3 4 or 5,6,7,8',
+    btn: 'Calculate',
+    modeBasic: 'Basic (+ - \u00d7 \u00f7)',
+    modePower: 'Power (^)',
+    modeFactorial: 'Factorial (!)',
+    errCount: 'Please enter exactly 4 numbers',
+    errRange: 'Each number must be an integer from 1 to 13',
+    errMode: 'Select at least one operation mode',
+    loading: 'Calculating\u2026',
+    noSolution: 'No solution',
+    statsCount: 'Found {count} expression(s)',
+    statsNone: '{nums} \u2014 No expression equals 24',
+  },
+  'es': {
+    name: 'Espa\u00f1ol',
+    title: 'Calculadora del 24',
+    desc: 'Ingresa 4 n\u00fameros y encuentra todas las expresiones que den 24',
+    inputLabel: 'N\u00fameros (separados por espacio o coma)',
+    inputPlaceholder: 'ej. 1 2 3 4 o 5,6,7,8',
+    btn: 'Calcular',
+    modeBasic: 'B\u00e1sico (+ - \u00d7 \u00f7)',
+    modePower: 'Potencia (^)',
+    modeFactorial: 'Factorial (!)',
+    errCount: 'Ingresa exactamente 4 n\u00fameros',
+    errRange: 'Cada n\u00famero debe ser un entero del 1 al 13',
+    errMode: 'Selecciona al menos un modo de operaci\u00f3n',
+    loading: 'Calculando\u2026',
+    noSolution: 'Sin soluci\u00f3n',
+    statsCount: 'Se encontraron {count} expresi\u00f3n(es)',
+    statsNone: '{nums} \u2014 Ninguna expresi\u00f3n da 24',
+  },
+  'fr': {
+    name: 'Fran\u00e7ais',
+    title: 'Calculatrice du 24',
+    desc: 'Entrez 4 nombres et trouvez toutes les expressions \u00e9gales \u00e0 24',
+    inputLabel: 'Nombres (s\u00e9par\u00e9s par espace ou virgule)',
+    inputPlaceholder: 'ex. 1 2 3 4 ou 5,6,7,8',
+    btn: 'Calculer',
+    modeBasic: 'Op\u00e9rations (+ - \u00d7 \u00f7)',
+    modePower: 'Puissance (^)',
+    modeFactorial: 'Factorielle (!)',
+    errCount: 'Entrez exactement 4 nombres',
+    errRange: 'Chaque nombre doit \u00eatre un entier de 1 \u00e0 13',
+    errMode: 'S\u00e9lectionnez au moins un mode',
+    loading: 'Calcul en cours\u2026',
+    noSolution: 'Aucune solution',
+    statsCount: '{count} expression(s) trouv\u00e9e(s)',
+    statsNone: '{nums} \u2014 Aucune expression ne donne 24',
+  },
+  'de': {
+    name: 'Deutsch',
+    title: '24-Rechner',
+    desc: 'Gib 4 Zahlen ein und finde alle Rechenausdr\u00fccke, die 24 ergeben',
+    inputLabel: 'Zahlen (durch Leerzeichen oder Komma getrennt)',
+    inputPlaceholder: 'z.B. 1 2 3 4 oder 5,6,7,8',
+    btn: 'Berechnen',
+    modeBasic: 'Grundrechenarten (+ - \u00d7 \u00f7)',
+    modePower: 'Potenz (^)',
+    modeFactorial: 'Fakult\u00e4t (!)',
+    errCount: 'Bitte genau 4 Zahlen eingeben',
+    errRange: 'Jede Zahl muss eine ganze Zahl von 1 bis 13 sein',
+    errMode: 'W\u00e4hle mindestens einen Operationsmodus',
+    loading: 'Berechne\u2026',
+    noSolution: 'Keine L\u00f6sung',
+    statsCount: '{count} Ausdruck/Ausdr\u00fccke gefunden',
+    statsNone: '{nums} \u2014 Kein Ausdruck ergibt 24',
+  },
+  'ja': {
+    name: '\u65e5\u672c\u8a9e',
+    title: '24 \u70b9\u30b2\u30fc\u30e0\u8a08\u7b97\u6a5f',
+    desc: '4 \u3064\u306e\u6570\u5b57\u3092\u5165\u529b\u3057\u3001\u7d50\u679c\u304c 24 \u306b\u306a\u308b\u3059\u3079\u3066\u306e\u5f0f\u3092\u898b\u3064\u3051\u307e\u3059',
+    inputLabel: '\u6570\u5b57\uff08\u30b9\u30da\u30fc\u30b9\u307e\u305f\u306f\u30ab\u30f3\u30de\u533a\u5207\u308a\uff09',
+    inputPlaceholder: '\u4f8b: 1 2 3 4 \u307e\u305f\u306f 5,6,7,8',
+    btn: '\u8a08\u7b97',
+    modeBasic: '\u56db\u5247\u6f14\u7b97 (+ - \u00d7 \u00f7)',
+    modePower: '\u5e42\u4e57 (^)',
+    modeFactorial: '\u968e\u4e57 (!)',
+    errCount: '4 \u3064\u306e\u6570\u5b57\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044',
+    errRange: '\u5404\u6570\u5b57\u306f 1 \u304b\u3089 13 \u306e\u6574\u6570\u3067\u306a\u3051\u308c\u3070\u3044\u3051\u307e\u305b\u3093',
+    errMode: '\u5c11\u306a\u304f\u3068\u3082 1 \u3064\u306e\u6f14\u7b97\u30e2\u30fc\u30c9\u3092\u9078\u629e\u3057\u3066\u304f\u3060\u3055\u3044',
+    loading: '\u8a08\u7b97\u4e2d\u2026',
+    noSolution: '\u89e3\u306a\u3057',
+    statsCount: '{count} \u500b\u306e\u5f0f\u3092\u898b\u3064\u3051\u307e\u3057\u305f',
+    statsNone: '{nums} \u2014 24 \u306b\u306a\u308b\u5f0f\u306f\u3042\u308a\u307e\u305b\u3093',
+  },
+  'ko': {
+    name: '\ud55c\uad6d\uc5b4',
+    title: '24 \uac8c\uc784 \uacc4\uc0b0\uae30',
+    desc: '4\uac1c\uc758 \uc22b\uc790\ub97c \uc785\ub825\ud558\uace0 24\uac00 \ub418\ub294 \ubaa8\ub4e0 \uc218\uc2dd\uc744 \ucc3e\uc2b5\ub2c8\ub2e4',
+    inputLabel: '\uc22b\uc790 (\uacf5\ubc31 \ub610\ub294 \uc27c\ud45c \uad6c\ubd84)',
+    inputPlaceholder: '\uc608: 1 2 3 4 \ub610\ub294 5,6,7,8',
+    btn: '\uacc4\uc0b0',
+    modeBasic: '\uc0ac\uce59\uc5f0\uc0b0 (+ - \u00d7 \u00f7)',
+    modePower: '\uac70\ub4ed\uc81c\uacf1 (^)',
+    modeFactorial: '\ud329\ud1a0\ub9ac\uc5bc (!)',
+    errCount: '\uacf5\ubd80\uc5ec\uc815 4\uac1c\uc758 \uc22b\uc790\ub97c \uc785\ub825\ud558\uc138\uc694',
+    errRange: '\uac01 \uc22b\uc790\ub294 1~13\uc758 \uc815\uc218\uc5ec\uc57c \ud569\ub2c8\ub2e4',
+    errMode: '\uc801\uc5b4\ub3c4 \ud558\ub098\uc758 \uc5f0\uc0b0 \ubaa8\ub4dc\ub97c \uc120\ud0dd\ud558\uc138\uc694',
+    loading: '\uacc4\uc0b0 \uc911\u2026',
+    noSolution: '\ud574\uac00 \uc5c6\uc2b5\ub2c8\ub2e4',
+    statsCount: '{count}\uac1c\uc758 \uc218\uc2dd\uc744 \ucc3e\uc558\uc2b5\ub2c8\ub2e4',
+    statsNone: '{nums} \u2014 24\uac00 \ub418\ub294 \uc218\uc2dd\uc774 \uc5c6\uc2b5\ub2c8\ub2e4',
+  },
+  'ru': {
+    name: '\u0420\u0443\u0441\u0441\u043a\u0438\u0439',
+    title: '\u041a\u0430\u043b\u044c\u043a\u0443\u043b\u044f\u0442\u043e\u0440 24',
+    desc: '\u0412\u0432\u0435\u0434\u0438\u0442\u0435 4 \u0447\u0438\u0441\u043b\u0430 \u0438 \u043d\u0430\u0439\u0434\u0438\u0442\u0435 \u0432\u0441\u0435 \u0432\u044b\u0440\u0430\u0436\u0435\u043d\u0438\u044f, \u0440\u0430\u0432\u043d\u044b\u0435 24',
+    inputLabel: '\u0427\u0438\u0441\u043b\u0430 (\u0447\u0435\u0440\u0435\u0437 \u043f\u0440\u043e\u0431\u0435\u043b \u0438\u043b\u0438 \u0437\u0430\u043f\u044f\u0442\u0443\u044e)',
+    inputPlaceholder: '\u043d\u0430\u043f\u0440. 1 2 3 4 \u0438\u043b\u0438 5,6,7,8',
+    btn: '\u0412\u044b\u0447\u0438\u0441\u043b\u0438\u0442\u044c',
+    modeBasic: '\u041e\u0441\u043d\u043e\u0432\u043d\u044b\u0435 (+ - \u00d7 \u00f7)',
+    modePower: '\u0421\u0442\u0435\u043f\u0435\u043d\u044c (^)',
+    modeFactorial: '\u0424\u0430\u043a\u0442\u043e\u0440\u0438\u0430\u043b (!)',
+    errCount: '\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0440\u043e\u0432\u043d\u043e 4 \u0447\u0438\u0441\u043b\u0430',
+    errRange: '\u041a\u0430\u0436\u0434\u043e\u0435 \u0447\u0438\u0441\u043b\u043e \u0434\u043e\u043b\u0436\u043d\u043e \u0431\u044b\u0442\u044c \u0446\u0435\u043b\u044b\u043c \u043e\u0442 1 \u0434\u043e 13',
+    errMode: '\u0412\u044b\u0431\u0435\u0440\u0438\u0442\u0435 \u0445\u043e\u0442\u044f \u0431\u044b \u043e\u0434\u0438\u043d \u0440\u0435\u0436\u0438\u043c',
+    loading: '\u0412\u044b\u0447\u0438\u0441\u043b\u0435\u043d\u0438\u0435\u2026',
+    noSolution: '\u041d\u0435\u0442 \u0440\u0435\u0448\u0435\u043d\u0438\u044f',
+    statsCount: '\u041d\u0430\u0439\u0434\u0435\u043d\u043e {count} \u0432\u044b\u0440\u0430\u0436\u0435\u043d\u0438\u0439(\u0435)',
+    statsNone: '{nums} \u2014 \u041d\u0438 \u043e\u0434\u043d\u043e \u0432\u044b\u0440\u0430\u0436\u0435\u043d\u0438\u0435 \u043d\u0435 \u0440\u0430\u0432\u043d\u043e 24',
+  },
+  'pt': {
+    name: 'Portugu\u00eas',
+    title: 'Calculadora do 24',
+    desc: 'Digite 4 n\u00fameros e encontre todas as express\u00f5es que resultam em 24',
+    inputLabel: 'N\u00fameros (separados por espa\u00e7o ou v\u00edrgula)',
+    inputPlaceholder: 'ex. 1 2 3 4 ou 5,6,7,8',
+    btn: 'Calcular',
+    modeBasic: 'B\u00e1sico (+ - \u00d7 \u00f7)',
+    modePower: 'Pot\u00eancia (^)',
+    modeFactorial: 'Fatorial (!)',
+    errCount: 'Digite exatamente 4 n\u00fameros',
+    errRange: 'Cada n\u00famero deve ser um inteiro de 1 a 13',
+    errMode: 'Selecione pelo menos um modo de opera\u00e7\u00e3o',
+    loading: 'Calculando\u2026',
+    noSolution: 'Sem solu\u00e7\u00e3o',
+    statsCount: '{count} express\u00e3o(\u00f5es) encontrada(s)',
+    statsNone: '{nums} \u2014 Nenhuma express\u00e3o resulta em 24',
+  },
+  'it': {
+    name: 'Italiano',
+    title: 'Calcolatrice del 24',
+    desc: 'Inserisci 4 numeri e trova tutte le espressioni che danno 24',
+    inputLabel: 'Numeri (separati da spazio o virgola)',
+    inputPlaceholder: 'es. 1 2 3 4 o 5,6,7,8',
+    btn: 'Calcola',
+    modeBasic: 'Base (+ - \u00d7 \u00f7)',
+    modePower: 'Potenza (^)',
+    modeFactorial: 'Fattoriale (!)',
+    errCount: 'Inserisci esattamente 4 numeri',
+    errRange: 'Ogni numero deve essere un intero da 1 a 13',
+    errMode: 'Seleziona almeno una modalit\u00e0 operativa',
+    loading: 'Calcolo in corso\u2026',
+    noSolution: 'Nessuna soluzione',
+    statsCount: 'Trovate {count} espressione(i)',
+    statsNone: '{nums} \u2014 Nessuna espressione d\u00e0 24',
+  },
+  'ar': {
+    name: '\u0627\u0644\u0639\u0631\u0628\u064a\u0629',
+    title: '\u062d\u0627\u0633\u0628\u0629 \u0644\u0639\u0628\u0629 24',
+    desc: '\u0623\u062f\u062e\u0644 4 \u0623\u0631\u0642\u0627\u0645 \u0648\u0627\u062c\u062f \u062c\u0645\u064a\u0639 \u0627\u0644\u062a\u0639\u0627\u0628\u064a\u0631 \u0627\u0644\u062d\u0633\u0627\u0628\u064a\u0629 \u0627\u0644\u062a\u064a \u062a\u0633\u0627\u0648\u064a 24',
+    inputLabel: '\u0627\u0644\u0623\u0631\u0642\u0627\u0645 (\u0645\u0641\u0635\u0648\u0644\u0629 \u0628\u0641\u0631\u0627\u063a \u0623\u0648 \u0641\u0627\u0635\u0644\u0629)',
+    inputPlaceholder: '\u0645\u062b\u0627\u0644: 1 2 3 4 \u0623\u0648 5,6,7,8',
+    btn: '\u0627\u062d\u0633\u0627\u0628',
+    modeBasic: '\u0627\u0644\u0639\u0645\u0644\u064a\u0627\u062a (+ - \u00d7 \u00f7)',
+    modePower: '\u0627\u0644\u0623\u0633 (\u200f^)',
+    modeFactorial: '\u0627\u0644\u0645\u0636\u0631\u0648\u0628 (!)',
+    errCount: '\u064a\u0631\u062c\u0649 \u0625\u062f\u062e\u0627\u0644 4 \u0623\u0631\u0642\u0627\u0645 \u0628\u0627\u0644\u0636\u0628\u0637',
+    errRange: '\u064a\u062c\u0628 \u0623\u0646 \u064a\u0643\u0648\u0646 \u0643\u0644 \u0631\u0642\u0645 \u0635\u062d\u064a\u062d\u064b\u0627 \u0645\u0646 1 \u0625\u0644\u0649 13',
+    errMode: '\u0627\u062e\u062a\u0631 \u0648\u0636\u0639 \u0639\u0645\u0644\u064a\u0627\u062a \u0648\u0627\u062d\u062f\u064b\u0627 \u0639\u0644\u0649 \u0627\u0644\u0623\u0642\u0644',
+    loading: '\u062c\u0627\u0631\u064d \u0627\u0644\u062d\u0633\u0627\u0628\u2026',
+    noSolution: '\u0644\u0627 \u064a\u0648\u062c\u062f \u062d\u0644',
+    statsCount: '\u062a\u0645 \u0627\u0644\u0639\u062b\u0648\u0631 \u0639\u0644\u0649 {count} \u062a\u0639\u0628\u064a\u0631(\u0627\u062a)',
+    statsNone: '{nums} \u2014 \u0644\u0627 \u064a\u0648\u062c\u062f \u062a\u0639\u0628\u064a\u0631 \u064a\u0633\u0627\u0648\u064a 24',
+  },
+  'hi': {
+    name: '\u0939\u093f\u0928\u094d\u0926\u0940',
+    title: '24 \u0917\u0947\u092e \u0915\u0948\u0932\u094d\u0915\u0941\u0932\u0947\u091f\u0930',
+    desc: '4 \u0938\u0902\u0916\u094d\u092f\u093e\u090f\u0902 \u0926\u0930\u094d\u091c \u0915\u0930\u0947\u0902 \u0914\u0930 24 \u0915\u0947 \u092c\u0930\u093e\u092c\u0930 \u0938\u092d\u0940 \u0935\u094d\u092f\u0902\u091c\u0915 \u0916\u094b\u091c\u0947\u0902',
+    inputLabel: '\u0938\u0902\u0916\u094d\u092f\u093e\u090f\u0902 (\u0938\u094d\u0925\u093e\u0928 \u092f\u093e \u0905\u0932\u094d\u092a\u0935\u093f\u0930\u093e\u092e \u0926\u094d\u0935\u093e\u0930\u093e \u0905\u0932\u0917 \u0915\u0930\u0947\u0902)',
+    inputPlaceholder: '\u0909\u0926\u093e\u0939\u0930\u0923: 1 2 3 4 \u092f\u093e 5,6,7,8',
+    btn: '\u0917\u0923\u0928\u093e \u0915\u0930\u0947\u0902',
+    modeBasic: '\u092e\u0942\u0932 \u0938\u0902\u0915\u094d\u0930\u093f\u092f\u093e\u090f\u0901 (+ - \u00d7 \u00f7)',
+    modePower: '\u0918\u093e\u0924 (^)',
+    modeFactorial: '\u0915\u094d\u0930\u092e\u0917\u0941\u0923\u093f\u0924 (!)',
+    errCount: '\u0915\u0943\u092a\u092f\u093e \u0920\u0940\u0915 4 \u0938\u0902\u0916\u094d\u092f\u093e\u090f\u0902 \u0926\u0930\u094d\u091c \u0915\u0930\u0947\u0902',
+    errRange: '\u092a\u094d\u0930\u0924\u094d\u092f\u0947\u0915 \u0938\u0902\u0916\u094d\u092f\u093e 1 \u0938\u0947 13 \u0915\u093e \u092a\u0942\u0930\u094d\u0923\u093e\u0902\u0915 \u0939\u094b\u0928\u0940 \u091a\u093e\u0939\u093f\u090f',
+    errMode: '\u0915\u092e \u0938\u0947 \u0915\u092e \u090f\u0915 \u0938\u0902\u0915\u094d\u0930\u093f\u092f\u093e \u092e\u094b\u0921 \u091a\u0941\u0928\u0947\u0902',
+    loading: '\u0917\u0923\u0928\u093e \u0939\u094b \u0930\u0939\u0940 \u0939\u0948\u2026',
+    noSolution: '\u0915\u094b\u0908 \u0939\u0932 \u0928\u0939\u0940\u0902',
+    statsCount: '{count} \u0935\u094d\u092f\u0902\u091c\u0915 \u092e\u093f\u0932\u0947',
+    statsNone: '{nums} \u2014 \u0915\u094b\u0908 \u0935\u094d\u092f\u0902\u091c\u0915 24 \u0915\u0947 \u092c\u0930\u093e\u092c\u0930 \u0928\u0939\u0940\u0902 \u0939\u0948',
+  },
+  'id': {
+    name: 'Bahasa Indonesia',
+    title: 'Kalkulator 24',
+    desc: 'Masukkan 4 angka dan temukan semua ekspresi yang hasilnya 24',
+    inputLabel: 'Angka (pisahkan dengan spasi atau koma)',
+    inputPlaceholder: 'mis. 1 2 3 4 atau 5,6,7,8',
+    btn: 'Hitung',
+    modeBasic: 'Dasar (+ - \u00d7 \u00f7)',
+    modePower: 'Pangkat (^)',
+    modeFactorial: 'Faktorial (!)',
+    errCount: 'Masukkan tepat 4 angka',
+    errRange: 'Setiap angka harus bilangan bulat 1\u201313',
+    errMode: 'Pilih setidaknya satu mode operasi',
+    loading: 'Menghitung\u2026',
+    noSolution: 'Tidak ada solusi',
+    statsCount: 'Ditemukan {count} ekspresi',
+    statsNone: '{nums} \u2014 Tidak ada ekspresi yang sama dengan 24',
+  },
+  'vi': {
+    name: 'Ti\u1ebfng Vi\u1ec7t',
+    title: 'M\u00e1y t\u00ednh 24',
+    desc: 'Nh\u1eadp 4 s\u1ed1 v\u00e0 t\u00ecm t\u1ea5t c\u1ea3 bi\u1ec3u th\u1ee9c b\u1eb1ng 24',
+    inputLabel: 'S\u1ed1 (c\u00e1ch nhau b\u1eb1ng d\u1ea5u c\u00e1ch ho\u1eb7c ph\u1ea9y)',
+    inputPlaceholder: 'vd: 1 2 3 4 ho\u1eb7c 5,6,7,8',
+    btn: 'T\u00ednh',
+    modeBasic: 'C\u01a1 b\u1ea3n (+ - \u00d7 \u00f7)',
+    modePower: 'L\u0169y th\u1eeba (^)',
+    modeFactorial: 'Giai th\u1eeba (!)',
+    errCount: 'Vui l\u00f2ng nh\u1eadp \u0111\u00fang 4 s\u1ed1',
+    errRange: 'M\u1ed7i s\u1ed1 ph\u1ea3i l\u00e0 s\u1ed1 nguy\u00ean t\u1eeb 1 \u0111\u1ebfn 13',
+    errMode: 'Ch\u1ecdn \u00edt nh\u1ea5t m\u1ed9t ch\u1ebf \u0111\u1ed9 to\u00e1n t\u1eed',
+    loading: '\u0110ang t\u00ednh\u2026',
+    noSolution: 'Kh\u00f4ng c\u00f3 l\u1eddi gi\u1ea3i',
+    statsCount: 'T\u00ecm th\u1ea5y {count} bi\u1ec3u th\u1ee9c',
+    statsNone: '{nums} \u2014 Kh\u00f4ng c\u00f3 bi\u1ec3u th\u1ee9c n\u00e0o b\u1eb1ng 24',
+  },
+  'tr': {
+    name: 'T\u00fcrk\u00e7e',
+    title: '24 Oyunu Hesap Makinesi',
+    desc: '4 say\u0131 girin ve 24\u2019e e\u015fit olan t\u00fcm ifadeleri bulun',
+    inputLabel: 'Say\u0131lar (bo\u015fluk veya virg\u00fclle ay\u0131r\u0131n)',
+    inputPlaceholder: '\u00f6rn. 1 2 3 4 veya 5,6,7,8',
+    btn: 'Hesapla',
+    modeBasic: 'Temel (+ - \u00d7 \u00f7)',
+    modePower: '\u00dcs (^)',
+    modeFactorial: 'Fakt\u00f6riyel (!)',
+    errCount: 'L\u00fctfen tam olarak 4 say\u0131 girin',
+    errRange: 'Her say\u0131 1\u201313 aras\u0131nda bir tam say\u0131 olmal\u0131d\u0131r',
+    errMode: 'En az bir i\u015flem modu se\u00e7in',
+    loading: 'Hesaplan\u0131yor\u2026',
+    noSolution: '\u00c7\u00f6z\u00fcm yok',
+    statsCount: '{count} ifade bulundu',
+    statsNone: '{nums} \u2014 24\u2019e e\u015fit ifade yok',
+  },
+  'th': {
+    name: '\u0e20\u0e32\u0e29\u0e32\u0e44\u0e17\u0e22',
+    title: '\u0e40\u0e04\u0e23\u0e37\u0e48\u0e2d\u0e07\u0e04\u0e34\u0e14\u0e40\u0e25\u0e02 24',
+    desc: '\u0e1b\u0e49\u0e2d\u0e19 4 \u0e15\u0e31\u0e27\u0e40\u0e25\u0e02 \u0e41\u0e25\u0e30\u0e04\u0e49\u0e19\u0e2b\u0e32\u0e19\u0e34\u0e1e\u0e08\u0e19\u0e4c\u0e17\u0e35\u0e48\u0e40\u0e17\u0e48\u0e32\u0e01\u0e31\u0e1a 24',
+    inputLabel: '\u0e15\u0e31\u0e27\u0e40\u0e25\u0e02 (\u0e04\u0e31\u0e48\u0e19\u0e14\u0e49\u0e27\u0e22\u0e0a\u0e48\u0e2d\u0e07\u0e27\u0e48\u0e32\u0e07\u0e2b\u0e23\u0e37\u0e2d\u0e08\u0e38\u0e25\u0e20\u0e32\u0e04)',
+    inputPlaceholder: '\u0e15\u0e31\u0e27\u0e2d\u0e22\u0e48\u0e32\u0e07: 1 2 3 4 \u0e2b\u0e23\u0e37\u0e2d 5,6,7,8',
+    btn: '\u0e04\u0e33\u0e19\u0e27\u0e13',
+    modeBasic: '\u0e1e\u0e37\u0e49\u0e19\u0e10\u0e32\u0e19 (+ - \u00d7 \u00f7)',
+    modePower: '\u0e40\u0e25\u0e02\u0e01\u0e33\u0e25\u0e31\u0e07 (^)',
+    modeFactorial: '\u0e41\u0e1e\u0e01\u0e17\u0e2d\u0e40\u0e23\u0e35\u0e22\u0e25 (!)',
+    errCount: '\u0e01\u0e23\u0e38\u0e13\u0e32\u0e1b\u0e49\u0e2d\u0e19\u0e15\u0e31\u0e27\u0e40\u0e25\u0e02 4 \u0e15\u0e31\u0e27\u0e1e\u0e2d\u0e14\u0e35',
+    errRange: '\u0e41\u0e15\u0e48\u0e25\u0e30\u0e15\u0e31\u0e27\u0e15\u0e49\u0e2d\u0e07\u0e40\u0e1b\u0e47\u0e19\u0e08\u0e33\u0e19\u0e27\u0e19\u0e40\u0e15\u0e47\u0e21\u0e15\u0e31\u0e27\u0e40\u0e25\u0e01 1 \u0e16\u0e36\u0e07 13',
+    errMode: '\u0e40\u0e25\u0e37\u0e2d\u0e01\u0e2d\u0e22\u0e48\u0e32\u0e07\u0e19\u0e49\u0e2d\u0e22 1 \u0e42\u0e2b\u0e21\u0e14\u0e01\u0e32\u0e23\u0e14\u0e33\u0e40\u0e19\u0e34\u0e19\u0e01\u0e32\u0e23',
+    loading: '\u0e01\u0e33\u0e25\u0e31\u0e07\u0e04\u0e33\u0e19\u0e27\u0e13\u2026',
+    noSolution: '\u0e44\u0e21\u0e48\u0e21\u0e35\u0e04\u0e33\u0e15\u0e2d\u0e1a',
+    statsCount: '\u0e1e\u0e1a {count} \u0e19\u0e34\u0e1e\u0e08\u0e19\u0e4c',
+    statsNone: '{nums} \u2014 \u0e44\u0e21\u0e48\u0e21\u0e35\u0e19\u0e34\u0e1e\u0e08\u0e19\u0e4c\u0e43\u0e14\u0e40\u0e17\u0e48\u0e32\u0e01\u0e31\u0e1a 24',
+  },
+  'nl': {
+    name: 'Nederlands',
+    title: '24 Rekenmachine',
+    desc: 'Voer 4 getallen in en vind alle uitdrukkingen die gelijk zijn aan 24',
+    inputLabel: 'Getallen (gescheiden door spatie of komma)',
+    inputPlaceholder: 'bijv. 1 2 3 4 of 5,6,7,8',
+    btn: 'Berekenen',
+    modeBasic: 'Bewerkingen (+ - \u00d7 \u00f7)',
+    modePower: 'Macht (^)',
+    modeFactorial: 'Faculteit (!)',
+    errCount: 'Voer precies 4 getallen in',
+    errRange: 'Elk getal moet een geheel getal zijn van 1 tot 13',
+    errMode: 'Selecteer ten minste \u00e9\u00e9n bewerkingsmodus',
+    loading: 'Berekenen\u2026',
+    noSolution: 'Geen oplossing',
+    statsCount: '{count} uitdrukking(en) gevonden',
+    statsNone: '{nums} \u2014 Geen uitdrukking is gelijk aan 24',
+  },
+  'pl': {
+    name: 'Polski',
+    title: 'Kalkulator 24',
+    desc: 'Wprowad\u017a 4 liczby i znajd\u017a wszystkie wyra\u017cenia r\u00f3wne 24',
+    inputLabel: 'Liczby (oddzielone spacj\u0105 lub przecinkiem)',
+    inputPlaceholder: 'np. 1 2 3 4 lub 5,6,7,8',
+    btn: 'Oblicz',
+    modeBasic: 'Podstawowe (+ - \u00d7 \u00f7)',
+    modePower: 'Pot\u0119ga (^)',
+    modeFactorial: 'Silnia (!)',
+    errCount: 'Wprowad\u017a dok\u0142adnie 4 liczby',
+    errRange: 'Ka\u017cda liczba musi by\u0107 ca\u0142kowita od 1 do 13',
+    errMode: 'Wybierz co najmniej jeden tryb dzia\u0142ania',
+    loading: 'Obliczanie\u2026',
+    noSolution: 'Brak rozwi\u0105zania',
+    statsCount: 'Znaleziono {count} wyra\u017cenie(\u0144)',
+    statsNone: '{nums} \u2014 \u017baden wyraz nie jest r\u00f3wny 24',
+  },
+  'sv': {
+    name: 'Svenska',
+    title: '24-spelets kalkylator',
+    desc: 'Ange 4 tal och hitta alla uttryck som blir 24',
+    inputLabel: 'Tal (separerade med mellanslag eller kommatecken)',
+    inputPlaceholder: 't.ex. 1 2 3 4 eller 5,6,7,8',
+    btn: 'Ber\u00e4kna',
+    modeBasic: 'Grundl\u00e4ggande (+ - \u00d7 \u00f7)',
+    modePower: 'Potens (^)',
+    modeFactorial: 'Fakultet (!)',
+    errCount: 'Ange exakt 4 tal',
+    errRange: 'Varje tal m\u00e5ste vara ett heltal mellan 1 och 13',
+    errMode: 'V\u00e4lj minst ett operationsl\u00e4ge',
+    loading: 'Ber\u00e4knar\u2026',
+    noSolution: 'Ingen l\u00f6sning',
+    statsCount: 'Hittade {count} uttryck',
+    statsNone: '{nums} \u2014 Inget uttryck blir 24',
+  },
+};
+
+// Populate language selector
+const LANG_SELECT = document.getElementById('lang-select');
+for (const code of Object.keys(LANG)) {
+  const opt = document.createElement('option');
+  opt.value = code;
+  opt.textContent = LANG[code].name;
+  LANG_SELECT.appendChild(opt);
+}
+
+function tr(key, params) {
+  const lang = LANG_SELECT.value;
+  let s = (LANG[lang] && LANG[lang][key]) || (LANG['en'] && LANG['en'][key]) || key;
+  if (params) {
+    for (const [k, v] of Object.entries(params)) {
+      s = s.replace(new RegExp('\\{' + k + '\\}', 'g'), v);
+    }
+  }
+  return s;
+}
+
+function applyLanguage() {
+  const lang = LANG_SELECT.value;
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.dataset.i18n;
+    el.textContent = tr(key);
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+    const key = el.dataset.i18nPlaceholder;
+    el.placeholder = tr(key);
+  });
+}
+
+LANG_SELECT.addEventListener('change', () => {
+  applyLanguage();
+  compute();
+});
+
+// Persist language preference
+const savedLang = localStorage.getItem('lang24');
+if (savedLang && LANG[savedLang]) {
+  LANG_SELECT.value = savedLang;
+}
+applyLanguage();
+
+LANG_SELECT.addEventListener('change', () => {
+  localStorage.setItem('lang24', LANG_SELECT.value);
+});
+
+function calc(a, op, b) {
+  switch (op) {
+    case '+': return a + b;
+    case '-': return a - b;
+    case '*': return a * b;
+    case '/': return b === 0 ? NaN : a / b;
+    case '^': return a ** b;
+  }
+}
+
+function permute(arr) {
+  if (arr.length <= 1) return [arr];
+  const result = [];
+  for (let i = 0; i < arr.length; i++) {
+    const rest = [...arr.slice(0, i), ...arr.slice(i + 1)];
+    for (const p of permute(rest)) {
+      result.push([arr[i], ...p]);
+    }
+  }
+  return result;
+}
+
+function tryStructure(vals, labels, ops_) {
+  const [a, b, c, d] = vals;
+  const [la, lb, lc, ld] = labels;
+  const [o1, o2, o3] = ops_;
+  const results = [];
+  let v, vv, s, ss;
+
+  // 1: ((a○b)○c)○d
+  v = calc(a, o1, b);
+  if (isFinite(v)) {
+    s = `(${la} ${o1} ${lb})`;
+    vv = calc(v, o2, c);
+    if (isFinite(vv)) {
+      ss = `(${s} ${o2} ${lc})`;
+      v = calc(vv, o3, d);
+      if (isFinite(v)) results.push({ expr: `(${ss} ${o3} ${ld})`, val: v });
+    }
+  }
+
+  // 2: (a○(b○c))○d
+  v = calc(b, o1, c);
+  if (isFinite(v)) {
+    s = `(${lb} ${o1} ${lc})`;
+    vv = calc(a, o2, v);
+    if (isFinite(vv)) {
+      ss = `(${la} ${o2} ${s})`;
+      v = calc(vv, o3, d);
+      if (isFinite(v)) results.push({ expr: `(${ss} ${o3} ${ld})`, val: v });
+    }
+  }
+
+  // 3: (a○b)○(c○d)
+  v = calc(a, o1, b);
+  if (isFinite(v)) {
+    s = `(${la} ${o1} ${lb})`;
+    vv = calc(c, o2, d);
+    if (isFinite(vv)) {
+      ss = `(${lc} ${o2} ${ld})`;
+      v = calc(v, o3, vv);
+      if (isFinite(v)) results.push({ expr: `(${s} ${o3} ${ss})`, val: v });
+    }
+  }
+
+  // 4: a○((b○c)○d)
+  v = calc(b, o1, c);
+  if (isFinite(v)) {
+    s = `(${lb} ${o1} ${lc})`;
+    vv = calc(v, o2, d);
+    if (isFinite(vv)) {
+      ss = `(${s} ${o2} ${ld})`;
+      v = calc(a, o3, vv);
+      if (isFinite(v)) results.push({ expr: `(${la} ${o3} ${ss})`, val: v });
+    }
+  }
+
+  // 5: a○(b○(c○d))
+  v = calc(c, o1, d);
+  if (isFinite(v)) {
+    s = `(${lc} ${o1} ${ld})`;
+    vv = calc(b, o2, v);
+    if (isFinite(vv)) {
+      ss = `(${lb} ${o2} ${s})`;
+      v = calc(a, o3, vv);
+      if (isFinite(v)) results.push({ expr: `(${la} ${o3} ${ss})`, val: v });
+    }
+  }
+
+  return results;
+}
+
+function fact(n) {
+  if (!Number.isInteger(n) || n < 0) return NaN;
+  let r = 1;
+  for (let i = 2; i <= n; i++) { r *= i; if (!isFinite(r)) return Infinity; }
+  return r;
+}
+
+function solve(cards, ops, useFactorial) {
+  const expressions = new Set();
+  const perms = permute(cards);
+
+  for (const perm of perms) {
+    const vals = perm.map(c => c.val);
+    const labels = perm.map(c => c.label);
+    for (const o1 of ops) {
+      for (const o2 of ops) {
+        for (const o3 of ops) {
+          const res = tryStructure(vals, labels, [o1, o2, o3]);
+          for (const r of res) {
+            if (Math.abs(r.val - 24) < 1e-9) {
+              expressions.add(r.expr);
+            }
+            if (useFactorial) {
+              const f = fact(r.val);
+              if (isFinite(f) && Math.abs(f - 24) < 1e-9 && f !== r.val) {
+                expressions.add(`${r.expr}!`);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return [...expressions];
+}
+
+function buildCardSets(nums, useFactorial) {
+  if (!useFactorial) {
+    return [nums.map(n => ({ val: n, label: String(n) }))];
+  }
+  const options = nums.map(n => {
+    const variants = [{ val: n, label: String(n) }];
+    if (n > 2) {
+      const f = fact(n);
+      variants.push({ val: f, label: n + '!' });
+    }
+    return variants;
+  });
+  const sets = [];
+  for (const a of options[0]) {
+    for (const b of options[1]) {
+      for (const c of options[2]) {
+        for (const d of options[3]) {
+          sets.push([a, b, c, d]);
+        }
+      }
+    }
+  }
+  return sets;
+}
+
+const inputEl = document.getElementById('input');
+const btnEl = document.getElementById('btn');
+const errorEl = document.getElementById('error');
+const statsEl = document.getElementById('stats');
+const resultsEl = document.getElementById('results');
+const modeBasic = document.getElementById('mode-basic');
+const modePower = document.getElementById('mode-power');
+const modeFactorial = document.getElementById('mode-factorial');
+
+function compute() {
+  errorEl.textContent = '';
+  statsEl.textContent = '';
+  const raw = inputEl.value.trim();
+  if (!raw) { resultsEl.innerHTML = ''; return; }
+  const tokens = raw.split(/[\s,，]+/).filter(t => t !== '');
+  if (tokens.length !== 4) {
+    errorEl.textContent = tr('errCount');
+    inputEl.classList.add('invalid');
+    return;
+  }
+  inputEl.classList.remove('invalid');
+  const nums = tokens.map(t => {
+    const n = Number(t);
+    if (!Number.isFinite(n) || !Number.isInteger(n) || n < 1 || n > 13) return NaN;
+    return n;
+  });
+  if (nums.some(isNaN)) {
+    errorEl.textContent = tr('errRange');
+    inputEl.classList.add('invalid');
+    return;
+  }
+  if (!modeBasic.checked && !modePower.checked) {
+    errorEl.textContent = tr('errMode');
+    inputEl.classList.add('invalid');
+    return;
+  }
+
+  const ops = [];
+  if (modeBasic.checked) ops.push('+', '-', '*', '/');
+  if (modePower.checked) ops.push('^');
+
+  const cardSets = buildCardSets(nums, modeFactorial.checked);
+
+  resultsEl.innerHTML = `<div class="loading">${tr('loading')}</div>`;
+  setTimeout(() => {
+    const allSolutions = new Set();
+    for (const cards of cardSets) {
+      const sols = solve(cards, ops, modeFactorial.checked);
+      for (const s of sols) allSolutions.add(s);
+    }
+    const solutions = [...allSolutions];
+
+    if (solutions.length === 0) {
+      resultsEl.innerHTML = `<div class="no-solution">${tr('noSolution')}</div>`;
+      statsEl.textContent = tr('statsNone', { nums: nums.join(', ') });
+    } else {
+      resultsEl.innerHTML = solutions.map(eq => {
+        const clean = eq.replace(/\s+/g, ' ');
+        return `<div class="result-card"><span class="eq">${clean} = 24</span></div>`;
+      }).join('');
+      statsEl.textContent = tr('statsCount', { count: solutions.length });
+    }
+  }, 0);
+}
+
+btnEl.addEventListener('click', compute);
+inputEl.addEventListener('keydown', e => { if (e.key === 'Enter') compute(); });
+inputEl.addEventListener('input', () => inputEl.classList.remove('invalid'));
+
+inputEl.value = '1 2 3 4';
+compute();
+</script>
+</body>
+</html>
