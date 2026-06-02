@@ -25,7 +25,7 @@ A single-file HTML5 app that brute-forces all arithmetic expressions equaling 24
 | Input | Modes | Will find |
 |-------|-------|-----------|
 | `1 2 3 4` | Basic | `1 × 2 × 3 × 4`, `(1 + 2 + 3) × 4`, … |
-| `7 9 2 1` | Basic + Factorial | `((7 + 9) ^ (1 / 2))!` |
+| `7 9 2 1` | Basic + Power + Factorial | `((7 + 9) ^ (1 / 2))!` |
 | `8 8 8 9` | Basic + Factorial | `((9! - 8!) / (8! + 8!))!` |
 
 ## Modes
@@ -81,7 +81,7 @@ Total up to ~7680 evaluations per input variant. With factorial expansion (up to
 | 输入 | 勾选模式 | 会找到 |
 |------|---------|--------|
 | `1 2 3 4` | 四则运算 | `1 × 2 × 3 × 4`、`(1 + 2 + 3) × 4`…… |
-| `7 9 2 1` | 四则运算 + 阶乘 | `((7 + 9) ^ (1 / 2))!` |
+| `7 9 2 1` | 四则运算 + 幂律 + 阶乘 | `((7 + 9) ^ (1 / 2))!` |
 | `8 8 8 9` | 四则运算 + 阶乘 | `((9! - 8!) / (8! + 8!))!` |
 
 ## 模式说明
